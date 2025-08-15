@@ -1,0 +1,56 @@
+version: '3.8'
+
+services:
+  localstack:
+    image: localstack/localstack:latest
+    ports:
+      - "4566:4566"
+    environment:
+      - SERVICES=s3,dynamodb,sagemaker,lambda,kinesis,secretsmanager,cloudwatch
+      - DEBUG=1
+      - DATA_DIR=/tmp/localstack/data
+    volumes:
+      - "./tmp/localstack:/tmp/localstack"
+      - "/var/run/docker.sock:/var/run/docker.sock"
+
+  postgres:
+    image: postgres:14
+    environment:
+      POSTGRES_DB: mlops
+      POSTGRES_USER: mlops_user
+      POSTGRES_PASSWORD: mlops_pass
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:latest
+    ports:
+      - "5000:5000"
+    environment:
+      - BACKEND_STORE_URI=postgresql://mlops_user:mlops_pass@postgres/mlops
+      - ARTIFACT_ROOT=s3://mlflow-artifacts/
+      - AWS_ACCESS_KEY_ID=test
+      - AWS_SECRET_ACCESS_KEY=test
+      - MLFLOW_S3_ENDPOINT_URL=http://localstack:4566
+    depends_on:
+      - postgres
+      - localstack
+    command: >
+      mlflow server
+      --backend-store-uri postgresql://mlops_user:mlops_pass@postgres/mlops
+      --default-artifact-root s3://mlflow-artifacts/
+      --host 0.0.0.0
+
+volumes:
+  postgres_data:
+  redis_data:
